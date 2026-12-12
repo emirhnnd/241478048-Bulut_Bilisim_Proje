@@ -7,6 +7,13 @@ Parameters:
     Type: String
     Default: ""
     Description: Duyuru/sinav ekleyebilecek Telegram kullanici ID'leri (virgulle)
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Hata alarmlarinin gidecegi e-posta (bos birakilirsa abonelik olusturulmaz)
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
 
 Globals:
   Function:
@@ -63,6 +70,102 @@ Resources:
           Properties:
             ScheduleExpression: rate(1 minute)
 
+  DigestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.digest_handler
+      Timeout: 30
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref BotTable }
+        - SSMParameterReadPolicy: { ParameterName: !Sub "${AWS::StackName}/*" }
+      Events:
+        EveryMorning:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: cron(0 8 * * ? *)
+            ScheduleExpressionTimezone: Europe/Istanbul
+
+  DigestLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${DigestFunction}
+      RetentionInDays: 7
+
+  # ---------- Izleme: hata alarmi -> SNS -> e-posta ----------
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Telegram Ders Botu Alarm
+
+  AlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  BotErrorMetricFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref WebhookLogs
+      FilterPattern: BOT_ERROR
+      MetricTransformations:
+        - MetricNamespace: TelegramDersBotu
+          MetricName: BotErrors
+          MetricValue: "1"
+          DefaultValue: 0
+
+  BotErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-komut-hatasi
+      AlarmDescription: Bot bir komutu islerken hata verdi (BOT_ERROR log satiri)
+      Namespace: TelegramDersBotu
+      MetricName: BotErrors
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+  LambdaErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-lambda-hatasi
+      AlarmDescription: Herhangi bir bot Lambda fonksiyonu hata (Errors) verdi
+      Metrics:
+        - Id: toplam
+          Expression: "w + r + d"
+          Label: Toplam Lambda hatasi
+        - Id: w
+          ReturnData: false
+          MetricStat:
+            Metric: { Namespace: AWS/Lambda, MetricName: Errors, Dimensions: [{ Name: FunctionName, Value: !Ref WebhookFunction }] }
+            Period: 300
+            Stat: Sum
+        - Id: r
+          ReturnData: false
+          MetricStat:
+            Metric: { Namespace: AWS/Lambda, MetricName: Errors, Dimensions: [{ Name: FunctionName, Value: !Ref ReminderFunction }] }
+            Period: 300
+            Stat: Sum
+        - Id: d
+          ReturnData: false
+          MetricStat:
+            Metric: { Namespace: AWS/Lambda, MetricName: Errors, Dimensions: [{ Name: FunctionName, Value: !Ref DigestFunction }] }
+            Period: 300
+            Stat: Sum
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
   WebhookLogs:
     Type: AWS::Logs::LogGroup
     Properties:
@@ -116,6 +219,9 @@ Resources:
              "properties": {"title": "DynamoDB okuma / yazma", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "timeSeries",
                "metrics": [["AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "${BotTable}", {"label": "okuma"}],
                            ["AWS/DynamoDB", "ConsumedWriteCapacityUnits", "TableName", "${BotTable}", {"label": "yazma"}]]}},
+
+            {"type": "alarm", "x": 0, "y": 20, "width": 24, "height": 3,
+             "properties": {"title": "Alarmlar", "alarms": ["${BotErrorAlarm.Arn}", "${LambdaErrorAlarm.Arn}"]}},
 
             {"type": "log", "x": 0, "y": 14, "width": 12, "height": 6,
              "properties": {"title": "Cold start vs sicak (bot loglarindan)", "region": "${AWS::Region}", "view": "table",
