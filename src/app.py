@@ -49,6 +49,13 @@ def webhook_handler(event, context, store=None, sender=send_message):
     started = time.perf_counter()
     cold, _COLD = _COLD, False
 
+    # Olcum modu: yalnizca dogrudan Lambda Invoke ile cagrilabilir (API Gateway bu alani
+    # olusturamaz). Gercek komut yolunu calistirir ama Telegram'a mesaj gondermez.
+    if event.get("bench"):
+        bot = Bot(store or _get_store(), [])
+        bot.handle(event.get("text", "/istatistik"), 0, 0)
+        return {"cold_start": cold, "duration_ms": round((time.perf_counter() - started) * 1000, 1)}
+
     # Sadece Telegram'dan gelen istekleri kabul et (setWebhook'ta verilen gizli baslik).
     expected = os.environ.get("WEBHOOK_SECRET", "")
     if not expected or not hmac.compare_digest(_header(event, "x-telegram-bot-api-secret-token"), expected):
