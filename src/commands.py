@@ -1,32 +1,43 @@
-"""Bot komutlari. Saf mantik: depolama (store) ve HTTP (fetch_json) disaridan verilir,
-boylece testlerde sahte nesnelerle calistirilabilir."""
+"""Bot komutları. Saf mantık: depolama (store) ve HTTP (fetch_json) dışarıdan verilir,
+böylece testlerde sahte nesnelerle çalıştırılabilir."""
 import json
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
-TR = timezone(timedelta(hours=3))  # Turkiye saati (UTC+3, yaz saati yok)
+TR = timezone(timedelta(hours=3))  # Türkiye saati (UTC+3, yaz saati yok)
+
+# Komut adlarında Türkçe harfleri ASCII karşılığına çevir: /sınavekle -> sinavekle
+_TR_MAP = str.maketrans("ıİşŞğĞüÜöÖçÇ", "iisSgGuUoOcC")
+
+
+def normalize_command(raw):
+    return raw.translate(_TR_MAP).lower()
+
 
 HELP = (
     "Merhaba! Ben Bulut Ders Botu. Komutlar:\n"
-    "/duyuru - son ders duyurulari\n"
-    "/sinav - yaklasan sinavlar ve kalan gun\n"
-    "/hava <sehir> - anlik hava durumu (or. /hava Ankara)\n"
-    "/not <metin> - kisisel not ekle\n"
-    "/notlar - notlarini listele (/notlar sil ile temizle)\n"
-    "/hatirlat <dakika> <metin> - hatirlatici kur\n"
-    "/istatistik - bot kullanim sayilari\n"
+    "/duyuru - son ders duyuruları\n"
+    "/sinav - yaklaşan sınavlar ve kalan gün\n"
+    "/hava <şehir> - anlık hava durumu (ör. /hava Ankara)\n"
+    "/not <metin> - kişisel not ekle\n"
+    "/notlar - notlarını listele (/notlar sil ile temizle)\n"
+    "/hatirlat <dakika> <metin> - hatırlatıcı kur\n"
+    "/istatistik - bot kullanım sayıları\n"
     "/yardim - bu mesaj\n"
-    "Yonetici: /duyuruekle <metin>, /sinavekle <YYYY-AA-GG> <ders>"
+    "Yönetici: /duyuruekle <metin>, /sinavekle <YYYY-AA-GG> <ders>\n"
+    "(Komutları Türkçe harflerle de yazabilirsin: /sınav, /hatırlat ...)"
 )
 
 WEATHER_CODES = {
-    0: "acik", 1: "az bulutlu", 2: "parcali bulutlu", 3: "kapali",
-    45: "sisli", 48: "kiragili sis", 51: "hafif ciseleme", 53: "ciseleme", 55: "yogun ciseleme",
-    61: "hafif yagmur", 63: "yagmurlu", 65: "kuvvetli yagmur", 71: "hafif kar", 73: "karli",
-    75: "yogun kar", 80: "saganak", 81: "kuvvetli saganak", 82: "siddetli saganak",
-    95: "gok gurultulu firtina", 96: "dolulu firtina", 99: "siddetli dolulu firtina",
+    0: "açık", 1: "az bulutlu", 2: "parçalı bulutlu", 3: "kapalı",
+    45: "sisli", 48: "kırağılı sis", 51: "hafif çiseleme", 53: "çiseleme", 55: "yoğun çiseleme",
+    61: "hafif yağmur", 63: "yağmurlu", 65: "kuvvetli yağmur", 71: "hafif kar", 73: "karlı",
+    75: "yoğun kar", 80: "sağanak", 81: "kuvvetli sağanak", 82: "şiddetli sağanak",
+    95: "gök gürültülü fırtına", 96: "dolulu fırtına", 99: "şiddetli dolulu fırtına",
 }
+
+ADMIN_ONLY = "Bu komut sadece yöneticiler için."
 
 
 def default_fetch_json(url):
@@ -52,14 +63,14 @@ class Bot:
         }
 
     def handle(self, text, user_id, chat_id):
-        """Mesaji isler, cevap metnini dondurur (komut degilse None)."""
+        """Mesajı işler, cevap metnini döndürür."""
         if not text or not text.startswith("/"):
-            return "Komutlari gormek icin /yardim yaz."
+            return "Komutları görmek için /yardim yaz."
         head, _, arg = text.strip().partition(" ")
-        cmd = head[1:].split("@")[0].lower()  # /hava@emir_bulut_ders_bot -> hava
+        cmd = normalize_command(head[1:].split("@")[0])  # /hava@emir_bulut_ders_bot -> hava
         fn = self.handlers.get(cmd)
         if fn is None:
-            return f"Bilinmeyen komut: /{cmd}. /yardim yazabilirsin."
+            return f"Bilinmeyen komut: {head}. /yardim yazabilirsin."
         self.store.incr_stat(cmd)
         return fn(arg.strip(), int(user_id), int(chat_id))
 
@@ -70,18 +81,18 @@ class Bot:
     def cmd_duyuru(self, arg, uid, cid):
         items = self.store.latest_announcements(5)
         if not items:
-            return "Henuz duyuru yok."
+            return "Henüz duyuru yok."
         lines = []
         for it in items:
             when = it["sk"].split("#")[0][:10]
-            lines.append(f"- [{when}] {it['text']}")
+            lines.append(f"• [{when}] {it['text']}")
         return "Son duyurular:\n" + "\n".join(lines)
 
     def cmd_duyuruekle(self, arg, uid, cid):
         if uid not in self.admins:
-            return "Bu komut sadece yoneticiler icin."
+            return ADMIN_ONLY
         if not arg:
-            return "Kullanim: /duyuruekle <metin>"
+            return "Kullanım: /duyuruekle <metin>"
         self.store.add_announcement(arg[:500])
         return "Duyuru eklendi."
 
@@ -89,27 +100,28 @@ class Bot:
         today = self._now().astimezone(TR).date()
         items = self.store.upcoming_exams(today.isoformat())
         if not items:
-            return "Yaklasan sinav yok."
+            return "Yaklaşan sınav yok."
         lines = []
         for it in items:
             d = date.fromisoformat(it["sk"].split("#")[0])
             left = (d - today).days
-            when = "bugun" if left == 0 else f"{left} gun kaldi"
-            lines.append(f"- {d.isoformat()} {it['course']} ({when})")
-        return "Yaklasan sinavlar:\n" + "\n".join(lines)
+            when = "bugün" if left == 0 else f"{left} gün kaldı"
+            lines.append(f"• {d.isoformat()} {it['course']} ({when})")
+        return "Yaklaşan sınavlar:\n" + "\n".join(lines)
 
     def cmd_sinavekle(self, arg, uid, cid):
         if uid not in self.admins:
-            return "Bu komut sadece yoneticiler icin."
+            return ADMIN_ONLY
         d, _, course = arg.partition(" ")
+        usage = "Kullanım: /sinavekle 2026-12-25 Bulut Bilişim"
         try:
             date.fromisoformat(d)
         except ValueError:
-            return "Kullanim: /sinavekle 2026-12-25 Bulut Bilisim"
+            return usage
         if not course.strip():
-            return "Ders adi eksik. Kullanim: /sinavekle 2026-12-25 Bulut Bilisim"
+            return "Ders adı eksik. " + usage
         self.store.add_exam(d, course.strip()[:100])
-        return f"Sinav eklendi: {d} {course.strip()}"
+        return f"Sınav eklendi: {d} {course.strip()}"
 
     def cmd_hava(self, arg, uid, cid):
         city = arg or "Ankara"
@@ -119,7 +131,7 @@ class Bot:
                 f"https://geocoding-api.open-meteo.com/v1/search?name={q}&count=1&language=tr"
             )
             if not geo.get("results"):
-                return f"'{city}' bulunamadi."
+                return f"'{city}' bulunamadı."
             p = geo["results"][0]
             w = self.fetch_json(
                 "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}"
@@ -127,43 +139,43 @@ class Bot:
                 .format(p["latitude"], p["longitude"])
             )["current"]
         except Exception:
-            return "Hava durumu servisine su an ulasilamiyor, biraz sonra tekrar dene."
+            return "Hava durumu servisine şu an ulaşılamıyor, biraz sonra tekrar dene."
         desc = WEATHER_CODES.get(w.get("weather_code"), "bilinmiyor")
         return (
             f"{p['name']}: {w['temperature_2m']}°C, {desc}\n"
-            f"Nem %{w['relative_humidity_2m']}, ruzgar {w['wind_speed_10m']} km/s"
+            f"Nem %{w['relative_humidity_2m']}, rüzgâr {w['wind_speed_10m']} km/s"
         )
 
     def cmd_not(self, arg, uid, cid):
         if not arg:
-            return "Kullanim: /not <metin>"
+            return "Kullanım: /not <metin>"
         self.store.add_note(uid, arg[:500])
-        return "Not kaydedildi. /notlar ile gorebilirsin."
+        return "Not kaydedildi. /notlar ile görebilirsin."
 
     def cmd_notlar(self, arg, uid, cid):
-        if arg.lower() == "sil":
+        if normalize_command(arg) == "sil":
             n = self.store.clear_notes(uid)
             return f"{n} not silindi."
         items = self.store.list_notes(uid, 10)
         if not items:
-            return "Hic notun yok. /not <metin> ile ekleyebilirsin."
-        return "Notlarin:\n" + "\n".join(f"{i}. {it['text']}" for i, it in enumerate(items, 1))
+            return "Hiç notun yok. /not <metin> ile ekleyebilirsin."
+        return "Notların:\n" + "\n".join(f"{i}. {it['text']}" for i, it in enumerate(items, 1))
 
     def cmd_hatirlat(self, arg, uid, cid):
         mins, _, text = arg.partition(" ")
         if not mins.isdigit() or not text.strip():
-            return "Kullanim: /hatirlat 30 Odevi teslim et"
+            return "Kullanım: /hatirlat 30 Ödevi teslim et"
         m = int(mins)
         if not 1 <= m <= 7 * 24 * 60:
-            return "Sure 1 dakika ile 1 hafta arasinda olmali."
+            return "Süre 1 dakika ile 1 hafta arasında olmalı."
         due = self._now() + timedelta(minutes=m)
         self.store.add_reminder(due.strftime("%Y-%m-%dT%H:%M:%S"), cid, text.strip()[:300])
-        return f"Tamam, {m} dakika sonra hatirlatacagim ({due.astimezone(TR):%H:%M})."
+        return f"Tamam, {m} dakika sonra hatırlatacağım ({due.astimezone(TR):%H:%M})."
 
     def cmd_istatistik(self, arg, uid, cid):
         stats = self.store.stats()
         if not stats:
-            return "Henuz istatistik yok."
+            return "Henüz istatistik yok."
         total = sum(stats.values())
         lines = [f"/{k}: {v}" for k, v in sorted(stats.items(), key=lambda kv: -kv[1])]
         return f"Toplam {total} komut:\n" + "\n".join(lines)

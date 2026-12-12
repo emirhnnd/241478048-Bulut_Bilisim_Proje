@@ -58,7 +58,7 @@ def test_group_mention_suffix_is_stripped():
 
 def test_announcement_admin_only():
     bot, s = make_bot()
-    assert "yoneticiler" in bot.handle("/duyuruekle Vize ertelendi", USER, USER)
+    assert "yöneticiler" in bot.handle("/duyuruekle Vize ertelendi", USER, USER)
     assert s.ann == []
     assert "eklendi" in bot.handle("/duyuruekle Vize ertelendi", ADMIN, ADMIN)
     assert "Vize ertelendi" in bot.handle("/duyuru", USER, USER)
@@ -69,22 +69,22 @@ def test_exam_days_left_and_past_hidden():
     bot.handle("/sinavekle 2026-12-20 Bulut Bilisim", ADMIN, ADMIN)
     bot.handle("/sinavekle 2026-12-01 Eski Ders", ADMIN, ADMIN)
     out = bot.handle("/sinav", USER, USER)
-    assert "Bulut Bilisim (8 gun kaldi)" in out
+    assert "Bulut Bilisim (8 gün kaldı)" in out
     assert "Eski Ders" not in out
-    assert "Kullanim" in bot.handle("/sinavekle yarin Ders", ADMIN, ADMIN)
+    assert "Kullanım" in bot.handle("/sinavekle yarin Ders", ADMIN, ADMIN)
 
 
 def test_notes_are_per_user():
     bot, _ = make_bot()
     bot.handle("/not sut al", USER, USER)
     assert "sut al" in bot.handle("/notlar", USER, USER)
-    assert "Hic notun yok" in bot.handle("/notlar", ADMIN, ADMIN)
+    assert "Hiç notun yok" in bot.handle("/notlar", ADMIN, ADMIN)
     assert "1 not silindi" in bot.handle("/notlar sil", USER, USER)
 
 
 def test_reminder_validation_and_due():
     bot, s = make_bot()
-    assert "Kullanim" in bot.handle("/hatirlat abc test", USER, USER)
+    assert "Kullanım" in bot.handle("/hatirlat abc test", USER, USER)
     assert "1 dakika" in bot.handle("/hatirlat 0 test", USER, USER)
     assert "12:30" in bot.handle("/hatirlat 30 odev", USER, 999)
     assert s.due_reminders("2026-12-12T09:29:00") == []
@@ -99,15 +99,15 @@ def test_weather_formats_and_handles_errors():
                             "wind_speed_10m": 12.0, "weather_code": 3}}
     bot, _ = make_bot(fetch)
     out = bot.handle("/hava Ankara", USER, USER)
-    assert "Ankara: 4.5°C, kapali" in out
+    assert "Ankara: 4.5°C, kapalı" in out
 
     def boom(url):
         raise OSError("down")
     bot2, _ = make_bot(boom)
-    assert "ulasilamiyor" in bot2.handle("/hava Ankara", USER, USER)
+    assert "ulaşılamıyor" in bot2.handle("/hava Ankara", USER, USER)
 
     bot3, _ = make_bot(lambda u: {"results": []})
-    assert "bulunamadi" in bot3.handle("/hava Xyzabc", USER, USER)
+    assert "bulunamadı" in bot3.handle("/hava Xyzabc", USER, USER)
 
 
 def test_stats():
@@ -150,3 +150,12 @@ def test_reminder_handler_sends_and_deletes():
     r = app.reminder_handler({}, None, store=s, sender=lambda c, t: sent.append(t))
     assert r["sent"] == 1 and "eski" in sent[0]
     assert len(s.rem) == 1
+
+
+def test_turkish_letters_in_command_names():
+    bot, s = make_bot()
+    assert "eklendi" in bot.handle("/SINAVEKLE 2026-12-20 Bulut", ADMIN, ADMIN)
+    assert "Bulut" in bot.handle("/sınav", USER, USER)
+    assert "hatırlatacağım" in bot.handle("/hatırlat 5 test", USER, USER)
+    assert "İstatistik" not in bot.handle("/İstatistik", USER, USER)  # komut olarak çalışır
+    assert s.st["istatistik"] == 1

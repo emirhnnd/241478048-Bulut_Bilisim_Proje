@@ -84,7 +84,7 @@ def reminder_handler(event, context, store=None, sender=send_message):
     sent = 0
     for item in store.due_reminders(now):
         try:
-            sender(int(item["chat_id"]), "⏰ Hatirlatma: " + item["text"])
+            sender(int(item["chat_id"]), "⏰ Hatırlatma: " + item["text"])
             sent += 1
         except Exception:
             log.exception("hatirlatma gonderilemedi")
