@@ -11,7 +11,7 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
-from commands import Bot
+from commands import Bot, normalize_command
 from store import DynamoStore
 
 log = logging.getLogger()
@@ -91,7 +91,7 @@ def webhook_handler(event, context, store=None, sender=send_message):
     # CloudWatch Logs Insights ile cold start / sure analizi icin yapilandirilmis log.
     log.info(json.dumps({
         "event": "command",
-        "command": msg["text"].split(" ")[0].split("@")[0],
+        "command": "/" + normalize_command(msg["text"].split(" ")[0].split("@")[0].lstrip("/")),
         "cold_start": cold,
         "duration_ms": round((time.perf_counter() - started) * 1000, 1),
     }))

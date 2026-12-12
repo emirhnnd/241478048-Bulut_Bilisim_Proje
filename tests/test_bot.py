@@ -166,3 +166,12 @@ def test_bench_mode_does_not_count_stats_or_send():
     r = app.webhook_handler({"bench": True, "text": "/sinav"}, None, store=s,
                             sender=lambda c, t: sent.append(t))
     assert "duration_ms" in r and s.st == {} and sent == []
+
+
+def test_log_uses_normalized_command(monkeypatch, caplog):
+    import logging
+    monkeypatch.setenv("WEBHOOK_SECRET", "s3cret-s3cret-123")
+    with caplog.at_level(logging.INFO):
+        app.webhook_handler(_event("/Sınav@emir_bulut_ders_bot"), None, store=FakeStore(),
+                            sender=lambda c, t: None)
+    assert '"command": "/sinav"' in caplog.text
