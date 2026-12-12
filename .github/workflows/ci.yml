@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Testler ve sablon kontrolu
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"   # Lambda calisma ortamiyla ayni surum
+
+      - name: Bagimliliklari kur
+        run: pip install pytest cfn-lint
+
+      - name: Birim testleri
+        run: python -m pytest -v
+
+      - name: SAM/CloudFormation sablon kontrolu (cfn-lint)
+        run: cfn-lint template.yaml
+
+      - name: Kodda gizli anahtar olmadigini kontrol et
+        run: |
+          if grep -rEn '[0-9]{8,10}:[A-Za-z0-9_-]{35}' --include='*.py' --include='*.yaml' --include='*.ps1' .; then
+            echo "Telegram token'ina benzeyen bir metin bulundu!"; exit 1
+          fi
+          echo "Gizli anahtar bulunamadi."

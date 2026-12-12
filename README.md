@@ -1,5 +1,7 @@
 # Serverless Telegram Ders Botu
 
+[![CI](https://github.com/emirhnnd/241478048-Bulut_Bilisim_Proje/actions/workflows/ci.yml/badge.svg)](https://github.com/emirhnnd/241478048-Bulut_Bilisim_Proje/actions/workflows/ci.yml)
+
 Bulut Bilişim dersi final projesi — **Proje 13: Serverless sohbet botu**
 Öğrenci no: 241478048
 
