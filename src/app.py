@@ -29,6 +29,19 @@ def _get_store():
     return _store
 
 
+class _NoStats:
+    """Olcum cagrilarinin /istatistik sayaclarini sisirmemesi icin sayac yazmayan sarmalayici."""
+
+    def __init__(self, store):
+        self._s = store
+
+    def incr_stat(self, command):
+        pass
+
+    def __getattr__(self, name):
+        return getattr(self._s, name)
+
+
 def send_message(chat_id, text):
     url = f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendMessage"
     body = json.dumps({"chat_id": chat_id, "text": text}).encode()
@@ -52,7 +65,7 @@ def webhook_handler(event, context, store=None, sender=send_message):
     # Olcum modu: yalnizca dogrudan Lambda Invoke ile cagrilabilir (API Gateway bu alani
     # olusturamaz). Gercek komut yolunu calistirir ama Telegram'a mesaj gondermez.
     if event.get("bench"):
-        bot = Bot(store or _get_store(), [])
+        bot = Bot(_NoStats(store or _get_store()), [])
         bot.handle(event.get("text", "/istatistik"), 0, 0)
         return {"cold_start": cold, "duration_ms": round((time.perf_counter() - started) * 1000, 1)}
 

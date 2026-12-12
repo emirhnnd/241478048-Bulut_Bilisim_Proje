@@ -159,3 +159,10 @@ def test_turkish_letters_in_command_names():
     assert "hatırlatacağım" in bot.handle("/hatırlat 5 test", USER, USER)
     assert "İstatistik" not in bot.handle("/İstatistik", USER, USER)  # komut olarak çalışır
     assert s.st["istatistik"] == 1
+
+def test_bench_mode_does_not_count_stats_or_send():
+    s = FakeStore()
+    sent = []
+    r = app.webhook_handler({"bench": True, "text": "/sinav"}, None, store=s,
+                            sender=lambda c, t: sent.append(t))
+    assert "duration_ms" in r and s.st == {} and sent == []
