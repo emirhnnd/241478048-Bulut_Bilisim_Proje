@@ -82,7 +82,62 @@ Resources:
       LogGroupName: !Sub /aws/lambda/${ReminderFunction}
       RetentionInDays: 7
 
+  BotDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub ${AWS::StackName}-pano
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {"type": "text", "x": 0, "y": 0, "width": 24, "height": 2,
+             "properties": {"markdown": "# Telegram Ders Botu\nWebhook Lambda: `${WebhookFunction}`  |  Hatirlatici Lambda: `${ReminderFunction}`  |  Tablo: `${BotTable}`"}},
+
+            {"type": "metric", "x": 0, "y": 2, "width": 8, "height": 6,
+             "properties": {"title": "Lambda cagri sayisi", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "timeSeries",
+               "metrics": [["AWS/Lambda", "Invocations", "FunctionName", "${WebhookFunction}", {"label": "Webhook"}],
+                           ["AWS/Lambda", "Invocations", "FunctionName", "${ReminderFunction}", {"label": "Hatirlatici"}]]}},
+
+            {"type": "metric", "x": 8, "y": 2, "width": 8, "height": 6,
+             "properties": {"title": "Webhook sure (ms)", "region": "${AWS::Region}", "period": 300, "view": "timeSeries",
+               "metrics": [["AWS/Lambda", "Duration", "FunctionName", "${WebhookFunction}", {"stat": "Average", "label": "ortalama"}],
+                           ["AWS/Lambda", "Duration", "FunctionName", "${WebhookFunction}", {"stat": "p95", "label": "p95"}],
+                           ["AWS/Lambda", "Duration", "FunctionName", "${WebhookFunction}", {"stat": "Maximum", "label": "maks (cold start)"}]]}},
+
+            {"type": "metric", "x": 16, "y": 2, "width": 8, "height": 6,
+             "properties": {"title": "Hatalar ve kisitlamalar", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "timeSeries",
+               "metrics": [["AWS/Lambda", "Errors", "FunctionName", "${WebhookFunction}", {"label": "Webhook hata"}],
+                           ["AWS/Lambda", "Errors", "FunctionName", "${ReminderFunction}", {"label": "Hatirlatici hata"}],
+                           ["AWS/Lambda", "Throttles", "FunctionName", "${WebhookFunction}", {"label": "Throttle"}]]}},
+
+            {"type": "metric", "x": 0, "y": 8, "width": 8, "height": 6,
+             "properties": {"title": "API Gateway istek / hata", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "timeSeries",
+               "metrics": [["AWS/ApiGateway", "Count", "ApiId", "${ServerlessHttpApi}", {"label": "istek"}],
+                           ["AWS/ApiGateway", "4xx", "ApiId", "${ServerlessHttpApi}", {"label": "4xx (yetkisiz vb.)"}],
+                           ["AWS/ApiGateway", "5xx", "ApiId", "${ServerlessHttpApi}", {"label": "5xx"}]]}},
+
+            {"type": "metric", "x": 8, "y": 8, "width": 8, "height": 6,
+             "properties": {"title": "Es zamanli calisan Lambda (0 = hicbir sey calismiyor)", "region": "${AWS::Region}", "stat": "Maximum", "period": 60, "view": "timeSeries",
+               "metrics": [["AWS/Lambda", "ConcurrentExecutions", "FunctionName", "${WebhookFunction}", {"label": "Webhook"}]]}},
+
+            {"type": "metric", "x": 16, "y": 8, "width": 8, "height": 6,
+             "properties": {"title": "DynamoDB okuma / yazma", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "timeSeries",
+               "metrics": [["AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "${BotTable}", {"label": "okuma"}],
+                           ["AWS/DynamoDB", "ConsumedWriteCapacityUnits", "TableName", "${BotTable}", {"label": "yazma"}]]}},
+
+            {"type": "log", "x": 0, "y": 14, "width": 12, "height": 6,
+             "properties": {"title": "Cold start vs sicak (bot loglarindan)", "region": "${AWS::Region}", "view": "table",
+               "query": "SOURCE '/aws/lambda/${WebhookFunction}' | filter event = 'command' | stats count(*) as istek, avg(duration_ms) as ort_ms, max(duration_ms) as maks_ms by cold_start"}},
+
+            {"type": "log", "x": 12, "y": 14, "width": 12, "height": 6,
+             "properties": {"title": "En cok kullanilan komutlar", "region": "${AWS::Region}", "view": "bar",
+               "query": "SOURCE '/aws/lambda/${WebhookFunction}' | filter event = 'command' | stats count(*) as kullanim by command | sort kullanim desc | limit 10"}}
+          ]
+        }
+
 Outputs:
+  DashboardUrl:
+    Description: CloudWatch panosu
+    Value: !Sub https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards/dashboard/${AWS::StackName}-pano
   WebhookUrl:
     Description: Telegram setWebhook icin URL
     Value: !Sub https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com/webhook
