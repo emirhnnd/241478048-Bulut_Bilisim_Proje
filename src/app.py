@@ -105,7 +105,13 @@ def webhook_handler(event, context, store=None, sender=send_message):
         return {"statusCode": 200, "body": "ignored"}
 
     bot = Bot(store or _get_store(), os.environ.get("ADMIN_IDS", "").split(","))
-    reply = bot.handle(msg["text"], msg["from"]["id"], msg["chat"]["id"])
+    try:
+        reply = bot.handle(msg["text"], msg["from"]["id"], msg["chat"]["id"])
+    except Exception:
+        # 200 donulur ki Telegram ayni mesaji tekrar tekrar gondermesin. "BOT_ERROR"
+        # satiri CloudWatch metrik filtresiyle sayilir ve alarm -> SNS e-posta tetikler.
+        log.exception("BOT_ERROR komut islenirken hata")
+        reply = "Beklenmeyen bir hata oldu, yöneticiye bildirildi."
     if reply:
         sender(msg["chat"]["id"], reply)
 
@@ -131,4 +137,19 @@ def reminder_handler(event, context, store=None, sender=send_message):
             log.exception("hatirlatma gonderilemedi")
         store.delete_reminder(item)
     log.info(json.dumps({"event": "reminders", "sent": sent}))
+    return {"sent": sent}
+
+
+def digest_handler(event, context, store=None, sender=send_message):
+    """EventBridge her sabah 08:00 (Europe/Istanbul) tetikler; abonelere gunluk ozet gonderir."""
+    store = store or _get_store()
+    bot = Bot(store, [])
+    sent = 0
+    for sub in store.list_subscribers():
+        try:
+            sender(int(sub["sk"]), bot.daily_digest(sub.get("city") or "Ankara"))
+            sent += 1
+        except Exception:
+            log.exception("BOT_ERROR ozet gonderilemedi")
+    log.info(json.dumps({"event": "digest", "sent": sent}))
     return {"sent": sent}

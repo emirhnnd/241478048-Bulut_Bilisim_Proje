@@ -82,6 +82,42 @@ class DynamoStore:
     def delete_reminder(self, item):
         self.t.delete_item(Key={"pk": item["pk"], "sk": item["sk"]})
 
+    # --- ders programi ---
+    def add_class(self, day, hhmm, course, room=""):
+        self.t.put_item(
+            Item={"pk": "CLASS", "sk": f"{day}#{hhmm}#{_id()}", "course": course, "room": room}
+        )
+
+    def list_classes(self, day=None):
+        from boto3.dynamodb.conditions import Key
+
+        if day is None:
+            return self._query("CLASS")
+        resp = self.t.query(
+            KeyConditionExpression=Key("pk").eq("CLASS") & Key("sk").begins_with(f"{day}#")
+        )
+        return resp.get("Items", [])
+
+    def clear_classes(self):
+        items = self._query("CLASS")
+        with self.t.batch_writer() as bw:
+            for it in items:
+                bw.delete_item(Key={"pk": it["pk"], "sk": it["sk"]})
+        return len(items)
+
+    # --- sabah ozeti aboneleri ---
+    def add_subscriber(self, chat_id, city):
+        self.t.put_item(Item={"pk": "SUBSCRIBER", "sk": str(chat_id), "city": city})
+
+    def remove_subscriber(self, chat_id):
+        resp = self.t.delete_item(
+            Key={"pk": "SUBSCRIBER", "sk": str(chat_id)}, ReturnValues="ALL_OLD"
+        )
+        return "Attributes" in resp
+
+    def list_subscribers(self):
+        return self._query("SUBSCRIBER")
+
     # --- istatistik ---
     def incr_stat(self, command):
         self.t.update_item(

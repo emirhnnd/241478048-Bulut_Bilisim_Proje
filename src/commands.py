@@ -23,9 +23,13 @@ HELP = (
     "/not <metin> - kişisel not ekle\n"
     "/notlar - notlarını listele (/notlar sil ile temizle)\n"
     "/hatirlat <dakika> <metin> - hatırlatıcı kur\n"
+    "/program - haftalık ders programı\n"
+    "/bugun - bugünkü dersler\n"
+    "/abone <şehir> - her sabah 08:00'de günlük özet al (/aboneiptal ile çık)\n"
     "/istatistik - bot kullanım sayıları\n"
     "/yardim - bu mesaj\n"
-    "Yönetici: /duyuruekle <metin>, /sinavekle <YYYY-AA-GG> <ders>\n"
+    "Yönetici: /duyuruekle <metin>, /sinavekle <YYYY-AA-GG> <ders>,\n"
+    "/dersekle <gün> <SS:DD> <ders> [derslik], /programsil, /hatatest\n"
     "(Komutları Türkçe harflerle de yazabilirsin: /sınav, /hatırlat ...)"
 )
 
@@ -38,6 +42,30 @@ WEATHER_CODES = {
 }
 
 ADMIN_ONLY = "Bu komut sadece yöneticiler için."
+
+DAY_NAMES = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+# normalize edilmis ad / kisaltma -> 1..7
+_DAY_KEYS = {}
+for _i, _n in enumerate(DAY_NAMES, 1):
+    _k = _n.translate(str.maketrans("ıİşŞğĞüÜöÖçÇ", "iisSgGuUoOcC")).lower()
+    _DAY_KEYS[_k] = _i
+    _DAY_KEYS[_k[:3]] = _i
+_DAY_KEYS["pzt"] = 1
+_DAY_KEYS["prs"] = 4
+_DAY_KEYS["cmt"] = 6
+
+
+def parse_day(word):
+    return _DAY_KEYS.get(normalize_command(word))
+
+
+def parse_hhmm(word):
+    try:
+        h, m = word.split(":")
+        h, m = int(h), int(m)
+    except ValueError:
+        return None
+    return f"{h:02d}:{m:02d}" if 0 <= h < 24 and 0 <= m < 60 else None
 
 
 def default_fetch_json(url):
@@ -60,6 +88,10 @@ class Bot:
             "not": self.cmd_not, "notlar": self.cmd_notlar,
             "hatirlat": self.cmd_hatirlat,
             "istatistik": self.cmd_istatistik,
+            "program": self.cmd_program, "bugun": self.cmd_bugun,
+            "dersekle": self.cmd_dersekle, "programsil": self.cmd_programsil,
+            "abone": self.cmd_abone, "aboneiptal": self.cmd_aboneiptal,
+            "hatatest": self.cmd_hatatest,
         }
 
     def handle(self, text, user_id, chat_id):
@@ -123,8 +155,7 @@ class Bot:
         self.store.add_exam(d, course.strip()[:100])
         return f"Sınav eklendi: {d} {course.strip()}"
 
-    def cmd_hava(self, arg, uid, cid):
-        city = arg or "Ankara"
+    def weather_text(self, city):
         q = urllib.parse.quote(city)
         try:
             geo = self.fetch_json(
@@ -145,6 +176,9 @@ class Bot:
             f"{p['name']}: {w['temperature_2m']}°C, {desc}\n"
             f"Nem %{w['relative_humidity_2m']}, rüzgâr {w['wind_speed_10m']} km/s"
         )
+
+    def cmd_hava(self, arg, uid, cid):
+        return self.weather_text(arg or "Ankara")
 
     def cmd_not(self, arg, uid, cid):
         if not arg:
@@ -179,3 +213,97 @@ class Bot:
         total = sum(stats.values())
         lines = [f"/{k}: {v}" for k, v in sorted(stats.items(), key=lambda kv: -kv[1])]
         return f"Toplam {total} komut:\n" + "\n".join(lines)
+
+    # ---------- ders programi ----------
+    def _today(self):
+        return self._now().astimezone(TR)
+
+    @staticmethod
+    def _class_line(it):
+        _, hhmm, _ = it["sk"].split("#")
+        room = f" ({it['room']})" if it.get("room") else ""
+        return f"{hhmm} {it['course']}{room}"
+
+    def cmd_program(self, arg, uid, cid):
+        items = self.store.list_classes()
+        if not items:
+            return "Ders programı boş."
+        by_day = {}
+        for it in sorted(items, key=lambda i: i["sk"]):
+            by_day.setdefault(int(it["sk"].split("#")[0]), []).append(self._class_line(it))
+        out = []
+        for d in sorted(by_day):
+            out.append(f"{DAY_NAMES[d - 1]}:")
+            out += [f"  • {line}" for line in by_day[d]]
+        return "Haftalık ders programı:\n" + "\n".join(out)
+
+    def todays_classes(self):
+        day = self._today().isoweekday()
+        items = sorted(self.store.list_classes(day), key=lambda i: i["sk"])
+        return day, [self._class_line(it) for it in items]
+
+    def cmd_bugun(self, arg, uid, cid):
+        day, lines = self.todays_classes()
+        if not lines:
+            return f"Bugün ({DAY_NAMES[day - 1]}) ders yok."
+        return f"Bugün ({DAY_NAMES[day - 1]}):\n" + "\n".join(f"• {l}" for l in lines)
+
+    def cmd_dersekle(self, arg, uid, cid):
+        if uid not in self.admins:
+            return ADMIN_ONLY
+        usage = "Kullanım: /dersekle Pazartesi 09:00 Bulut Bilişim [D-201]"
+        parts = arg.split()
+        if len(parts) < 3:
+            return usage
+        day, hhmm = parse_day(parts[0]), parse_hhmm(parts[1])
+        if not day or not hhmm:
+            return usage
+        rest = parts[2:]
+        room = ""
+        if len(rest) > 1 and rest[-1].startswith("[") and rest[-1].endswith("]"):
+            room = rest.pop()[1:-1]
+        course = " ".join(rest)[:100]
+        self.store.add_class(day, hhmm, course, room[:30])
+        return f"Ders eklendi: {DAY_NAMES[day - 1]} {hhmm} {course}" + (f" ({room})" if room else "")
+
+    def cmd_programsil(self, arg, uid, cid):
+        if uid not in self.admins:
+            return ADMIN_ONLY
+        return f"{self.store.clear_classes()} ders silindi."
+
+    # ---------- sabah ozeti ----------
+    def cmd_abone(self, arg, uid, cid):
+        city = arg.strip()[:50] or "Ankara"
+        self.store.add_subscriber(cid, city)
+        return (f"Abone oldun! Her sabah 08:00'de günlük özet göndereceğim (hava: {city}).\n"
+                "Çıkmak için /aboneiptal")
+
+    def cmd_aboneiptal(self, arg, uid, cid):
+        if self.store.remove_subscriber(cid):
+            return "Abonelikten çıktın, artık sabah özeti gelmeyecek."
+        return "Zaten abone değilsin."
+
+    def daily_digest(self, city):
+        today = self._today()
+        parts = [f"☀️ Günaydın! {today:%d.%m.%Y} {DAY_NAMES[today.isoweekday() - 1]}"]
+        _, lines = self.todays_classes()
+        parts.append("📚 Bugünkü dersler:\n" + ("\n".join(f"• {l}" for l in lines) if lines else "• Ders yok"))
+        soon = []
+        for it in self.store.upcoming_exams(today.date().isoformat()):
+            d = date.fromisoformat(it["sk"].split("#")[0])
+            left = (d - today.date()).days
+            if left <= 7:
+                soon.append(f"• {it['course']} - " + ("BUGÜN" if left == 0 else f"{left} gün"))
+        if soon:
+            parts.append("📝 Bu hafta sınavlar:\n" + "\n".join(soon))
+        ann = self.store.latest_announcements(2)
+        if ann:
+            parts.append("📢 Son duyurular:\n" + "\n".join(f"• {a['text']}" for a in ann))
+        parts.append("🌤 " + self.weather_text(city))
+        return "\n\n".join(parts)
+
+    # ---------- izleme demosu ----------
+    def cmd_hatatest(self, arg, uid, cid):
+        if uid not in self.admins:
+            return ADMIN_ONLY
+        raise RuntimeError("Kasıtlı test hatası (/hatatest) - alarm demosu")
