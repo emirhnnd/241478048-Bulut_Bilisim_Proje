@@ -3,6 +3,7 @@
 # Token ekranda gorunmeden sorulur; dosyaya veya koda yazilmaz.
 param(
     [string]$AdminIds = "",
+    [string]$AlertEmail = "",
     [string]$Region = "eu-north-1",
     [string]$StackName = "telegram-ders-botu"
 )
@@ -27,7 +28,7 @@ if ($LASTEXITCODE -ne 0) { throw "SSM yazimi basarisiz." }
 Write-Host "AWS'ye yukleniyor ($Region)..." -ForegroundColor Cyan
 sam deploy --stack-name $StackName --region $Region --resolve-s3 `
     --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset `
-    --parameter-overrides "AdminIds=$AdminIds"
+    --parameter-overrides "AdminIds=$AdminIds" "AlertEmail=$AlertEmail"
 if ($LASTEXITCODE -ne 0) { throw "sam deploy basarisiz." }
 
 $url = aws cloudformation describe-stacks --stack-name $StackName --region $Region `
@@ -49,6 +50,10 @@ $cmds = @(
     @{ command = "not"; description = "Not ekle: /not metin" },
     @{ command = "notlar"; description = "Notlarimi listele" },
     @{ command = "hatirlat"; description = "Hatirlatici: /hatirlat 30 metin" },
+    @{ command = "program"; description = "Haftalik ders programi" },
+    @{ command = "bugun"; description = "Bugunku dersler" },
+    @{ command = "abone"; description = "Sabah ozeti: /abone Samsun" },
+    @{ command = "aboneiptal"; description = "Sabah ozetinden cik" },
     @{ command = "istatistik"; description = "Kullanim istatistikleri" }
 )
 $r = Invoke-RestMethod -Method Post -Uri "$api/setMyCommands" -ContentType "application/json; charset=utf-8" `

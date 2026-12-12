@@ -14,6 +14,7 @@ NOW = datetime(2026, 12, 12, 9, 0, tzinfo=timezone.utc)  # TR 12:00
 class FakeStore:
     def __init__(self):
         self.ann, self.exams, self.notes, self.rem, self.st = [], [], {}, [], {}
+        self.cls, self.subs = [], {}
 
     def add_announcement(self, t): self.ann.append({"sk": "2026-12-12T09:00:00#a", "text": t})
     def latest_announcements(self, n): return list(reversed(self.ann))[:n]
@@ -25,6 +26,12 @@ class FakeStore:
     def add_reminder(self, due, cid, t): self.rem.append({"pk": "REMINDER", "sk": f"{due}#r", "chat_id": cid, "text": t})
     def due_reminders(self, now): return [r for r in self.rem if r["sk"] <= now + "#~"]
     def delete_reminder(self, it): self.rem.remove(it)
+    def add_class(self, d, h, c, r=""): self.cls.append({"sk": f"{d}#{h}#x", "course": c, "room": r})
+    def list_classes(self, day=None): return [c for c in self.cls if day is None or c["sk"].startswith(f"{day}#")]
+    def clear_classes(self): n = len(self.cls); self.cls = []; return n
+    def add_subscriber(self, cid, city): self.subs[str(cid)] = city
+    def remove_subscriber(self, cid): return self.subs.pop(str(cid), None) is not None
+    def list_subscribers(self): return [{"sk": k, "city": v} for k, v in self.subs.items()]
     def incr_stat(self, c): self.st[c] = self.st.get(c, 0) + 1
     def stats(self): return dict(self.st)
 
@@ -175,3 +182,53 @@ def test_log_uses_normalized_command(monkeypatch, caplog):
         app.webhook_handler(_event("/Sınav@emir_bulut_ders_bot"), None, store=FakeStore(),
                             sender=lambda c, t: None)
     assert '"command": "/sinav"' in caplog.text
+
+
+# NOW = 2026-12-12 Cumartesi (TR)
+def test_schedule_add_list_today():
+    bot, s = make_bot()
+    assert "yöneticiler" in bot.handle("/dersekle Pazartesi 09:00 Bulut", USER, USER)
+    assert "Kullanım" in bot.handle("/dersekle Funday 09:00 Bulut", ADMIN, ADMIN)
+    assert "Kullanım" in bot.handle("/dersekle Pzt 25:00 Bulut", ADMIN, ADMIN)
+    out = bot.handle("/dersekle çarşamba 13:30 Bulut Bilişim [D-201]", ADMIN, ADMIN)
+    assert "Çarşamba 13:30 Bulut Bilişim (D-201)" in out
+    bot.handle("/dersekle cmt 9:00 Lab", ADMIN, ADMIN)
+    prog = bot.handle("/program", USER, USER)
+    assert prog.index("Çarşamba") < prog.index("Cumartesi") and "09:00 Lab" in prog
+    assert "09:00 Lab" in bot.handle("/bugün", USER, USER)
+    assert "2 ders silindi" in bot.handle("/programsil", ADMIN, ADMIN)
+    assert "ders yok" in bot.handle("/bugun", USER, USER)
+
+
+def test_subscribe_and_digest():
+    def fetch(url):
+        if "geocoding" in url:
+            return {"results": [{"name": "Samsun", "latitude": 41.3, "longitude": 36.3}]}
+        return {"current": {"temperature_2m": 8, "relative_humidity_2m": 80,
+                            "wind_speed_10m": 10, "weather_code": 61}}
+    bot, s = make_bot(fetch)
+    assert "Abone oldun" in bot.handle("/abone Samsun", USER, 555)
+    bot.handle("/sinavekle 2026-12-15 Bulut", ADMIN, ADMIN)
+    bot.handle("/sinavekle 2027-01-30 Uzak", ADMIN, ADMIN)
+    bot.handle("/duyuruekle Final 25 Aralik", ADMIN, ADMIN)
+    d = bot.daily_digest("Samsun")
+    assert "Bulut - 3 gün" in d and "Uzak" not in d
+    assert "Final 25 Aralik" in d and "Samsun: 8°C, hafif yağmur" in d
+
+    sent = []
+    r = app.digest_handler({}, None, store=s, sender=lambda c, t: sent.append((c, t)))
+    assert r["sent"] == 1 and sent[0][0] == 555
+    assert "çıktın" in bot.handle("/aboneiptal", USER, 555)
+    assert "Zaten" in bot.handle("/aboneiptal", USER, 555)
+
+
+def test_hatatest_is_caught_and_logged(monkeypatch, caplog):
+    import logging
+    monkeypatch.setenv("WEBHOOK_SECRET", "s3cret-s3cret-123")
+    monkeypatch.setenv("ADMIN_IDS", str(USER))
+    sent = []
+    with caplog.at_level(logging.INFO):
+        r = app.webhook_handler(_event("/hatatest"), None, store=FakeStore(),
+                                sender=lambda c, t: sent.append(t))
+    assert r["statusCode"] == 200  # Telegram tekrar denemesin
+    assert "BOT_ERROR" in caplog.text and "hata oldu" in sent[0]
