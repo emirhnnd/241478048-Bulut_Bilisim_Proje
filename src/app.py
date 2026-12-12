@@ -1,0 +1,93 @@
+"""Lambda giris noktalari.
+
+webhook_handler : Telegram -> API Gateway -> bu fonksiyon (her mesajda bir kez calisir)
+reminder_handler: EventBridge Scheduler her dakika tetikler, vakti gelen hatirlaticilari gonderir
+"""
+import hmac
+import json
+import logging
+import os
+import time
+import urllib.request
+from datetime import datetime, timezone
+
+from commands import Bot
+from store import DynamoStore
+
+log = logging.getLogger()
+log.setLevel(logging.INFO)
+
+# Soguk baslatmada bir kez olusturulur, sicak cagrilarda yeniden kullanilir.
+_COLD = True
+_store = None
+
+
+def _get_store():
+    global _store
+    if _store is None:
+        _store = DynamoStore()
+    return _store
+
+
+def send_message(chat_id, text):
+    url = f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendMessage"
+    body = json.dumps({"chat_id": chat_id, "text": text}).encode()
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        return r.status
+
+
+def _header(event, name):
+    for k, v in (event.get("headers") or {}).items():
+        if k.lower() == name:
+            return v
+    return ""
+
+
+def webhook_handler(event, context, store=None, sender=send_message):
+    global _COLD
+    started = time.perf_counter()
+    cold, _COLD = _COLD, False
+
+    # Sadece Telegram'dan gelen istekleri kabul et (setWebhook'ta verilen gizli baslik).
+    expected = os.environ.get("WEBHOOK_SECRET", "")
+    if not expected or not hmac.compare_digest(_header(event, "x-telegram-bot-api-secret-token"), expected):
+        return {"statusCode": 401, "body": "unauthorized"}
+
+    try:
+        update = json.loads(event.get("body") or "{}")
+    except json.JSONDecodeError:
+        return {"statusCode": 400, "body": "bad json"}
+
+    msg = update.get("message") or update.get("edited_message")
+    if not msg or "text" not in msg:
+        return {"statusCode": 200, "body": "ignored"}
+
+    bot = Bot(store or _get_store(), os.environ.get("ADMIN_IDS", "").split(","))
+    reply = bot.handle(msg["text"], msg["from"]["id"], msg["chat"]["id"])
+    if reply:
+        sender(msg["chat"]["id"], reply)
+
+    # CloudWatch Logs Insights ile cold start / sure analizi icin yapilandirilmis log.
+    log.info(json.dumps({
+        "event": "command",
+        "command": msg["text"].split(" ")[0].split("@")[0],
+        "cold_start": cold,
+        "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+    }))
+    return {"statusCode": 200, "body": "ok"}
+
+
+def reminder_handler(event, context, store=None, sender=send_message):
+    store = store or _get_store()
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    sent = 0
+    for item in store.due_reminders(now):
+        try:
+            sender(int(item["chat_id"]), "⏰ Hatirlatma: " + item["text"])
+            sent += 1
+        except Exception:
+            log.exception("hatirlatma gonderilemedi")
+        store.delete_reminder(item)
+    log.info(json.dumps({"event": "reminders", "sent": sent}))
+    return {"sent": sent}
