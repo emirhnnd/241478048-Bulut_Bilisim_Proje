@@ -1,0 +1,90 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Serverless Telegram ders botu (Lambda + API Gateway + DynamoDB + EventBridge)
+
+Parameters:
+  TelegramToken:
+    Type: String
+    NoEcho: true
+    Description: BotFather'dan alinan bot token'i
+  WebhookSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+    AllowedPattern: "[A-Za-z0-9_-]+"
+    Description: Telegram'in her istekte gonderdigi gizli baslik (harf/rakam, en az 16)
+  AdminIds:
+    Type: String
+    Default: ""
+    Description: Duyuru/sinav ekleyebilecek Telegram kullanici ID'leri (virgulle)
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [arm64]
+    MemorySize: 128
+    Timeout: 10
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref BotTable
+        TELEGRAM_TOKEN: !Ref TelegramToken
+        WEBHOOK_SECRET: !Ref WebhookSecret
+        ADMIN_IDS: !Ref AdminIds
+
+Resources:
+  BotTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+
+  WebhookFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.webhook_handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref BotTable }
+      Events:
+        Webhook:
+          Type: HttpApi
+          Properties:
+            Path: /webhook
+            Method: POST
+
+  ReminderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.reminder_handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref BotTable }
+      Events:
+        EveryMinute:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(1 minute)
+
+  WebhookLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${WebhookFunction}
+      RetentionInDays: 7
+
+  ReminderLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${ReminderFunction}
+      RetentionInDays: 7
+
+Outputs:
+  WebhookUrl:
+    Description: Telegram setWebhook icin URL
+    Value: !Sub https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com/webhook
+  TableName:
+    Value: !Ref BotTable

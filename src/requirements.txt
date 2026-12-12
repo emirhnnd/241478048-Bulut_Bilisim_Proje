@@ -1,0 +1,2 @@
+# Ek bagimlilik yok: boto3 Lambda Python calisma ortaminda hazir gelir,
+# HTTP icin standart kutuphane (urllib) kullanilir.
