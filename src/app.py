@@ -22,6 +22,22 @@ _COLD = True
 _store = None
 
 
+_secrets = {}
+
+
+def get_secret(env_name, param_env):
+    """Gizli degeri dondurur. Once ortam degiskenine (yerel test), yoksa SSM Parameter
+    Store'a (SecureString, sifre cozulerek) bakar. Soguk baslatmada bir kez okunur."""
+    if env_name in os.environ:
+        return os.environ[env_name]
+    if env_name not in _secrets:
+        import boto3
+
+        resp = boto3.client("ssm").get_parameter(Name=os.environ[param_env], WithDecryption=True)
+        _secrets[env_name] = resp["Parameter"]["Value"]
+    return _secrets[env_name]
+
+
 def _get_store():
     global _store
     if _store is None:
@@ -43,7 +59,7 @@ class _NoStats:
 
 
 def send_message(chat_id, text):
-    url = f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendMessage"
+    url = f"https://api.telegram.org/bot{get_secret('TELEGRAM_TOKEN', 'TOKEN_PARAM')}/sendMessage"
     body = json.dumps({"chat_id": chat_id, "text": text}).encode()
     req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=5) as r:
@@ -70,7 +86,12 @@ def webhook_handler(event, context, store=None, sender=send_message):
         return {"cold_start": cold, "duration_ms": round((time.perf_counter() - started) * 1000, 1)}
 
     # Sadece Telegram'dan gelen istekleri kabul et (setWebhook'ta verilen gizli baslik).
-    expected = os.environ.get("WEBHOOK_SECRET", "")
+    got = _header(event, "x-telegram-bot-api-secret-token")
+    expected = get_secret("WEBHOOK_SECRET", "SECRET_PARAM")
+    if got and not hmac.compare_digest(got, expected) and _secrets:
+        # Anahtar deploy ile yenilenmis olabilir: sicak ortamdaki onbellegi bir kez tazele.
+        _secrets.clear()
+        expected = get_secret("WEBHOOK_SECRET", "SECRET_PARAM")
     if not expected or not hmac.compare_digest(_header(event, "x-telegram-bot-api-secret-token"), expected):
         return {"statusCode": 401, "body": "unauthorized"}
 

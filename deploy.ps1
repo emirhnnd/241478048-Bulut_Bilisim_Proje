@@ -19,10 +19,15 @@ $bytes = New-Object byte[] 24
 [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $secret = ([Convert]::ToBase64String($bytes)) -replace '[+/=]', 'x'
 
-Write-Host "`n[1/3] AWS'ye yukleniyor ($Region)..." -ForegroundColor Cyan
+Write-Host "`n[1/3] Gizli degerler SSM Parameter Store'a yaziliyor (SecureString)..." -ForegroundColor Cyan
+aws ssm put-parameter --region $Region --name "/$StackName/token" --type SecureString --value $token --overwrite --output text --query Version | Out-Null
+aws ssm put-parameter --region $Region --name "/$StackName/webhook-secret" --type SecureString --value $secret --overwrite --output text --query Version | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "SSM yazimi basarisiz." }
+
+Write-Host "AWS'ye yukleniyor ($Region)..." -ForegroundColor Cyan
 sam deploy --stack-name $StackName --region $Region --resolve-s3 `
     --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset `
-    --parameter-overrides "TelegramToken=$token" "WebhookSecret=$secret" "AdminIds=$AdminIds"
+    --parameter-overrides "AdminIds=$AdminIds"
 if ($LASTEXITCODE -ne 0) { throw "sam deploy basarisiz." }
 
 $url = aws cloudformation describe-stacks --stack-name $StackName --region $Region `
