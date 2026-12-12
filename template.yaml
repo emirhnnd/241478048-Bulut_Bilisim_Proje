@@ -22,7 +22,7 @@ Globals:
   Function:
     Runtime: python3.12
     Architectures: [arm64]
-    MemorySize: 128
+    MemorySize: 512  # olcum sonucu: cold start 5.4 s -> 1.2 s, maliyet neredeyse ayni (bench/summary.md)
     Timeout: 10
     Environment:
       Variables:
