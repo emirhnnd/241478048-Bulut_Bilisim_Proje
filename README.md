@@ -308,19 +308,43 @@ aws ssm delete-parameters --region eu-north-1 --names /telegram-ders-botu/token 
 
 ## 15. Ekran görüntüleri
 
-Konsol ekran görüntüleri `docs/screenshots/` klasöründe.
+Görüntüler 22 Aralık 2026'da alındı. Hesap bilgileri görünmesin diye kırpıldı.
 
-| Ekran | Dosya |
-| --- | --- |
-| Telegram'da komutlar | `docs/screenshots/telegram.png` |
-| Lambda fonksiyonları | `docs/screenshots/lambda.png` |
-| DynamoDB kayıtları | `docs/screenshots/dynamodb.png` |
-| SSM parametreleri (şifreli) | `docs/screenshots/ssm.png` |
-| CloudWatch panosu | `docs/screenshots/dashboard.png` |
-| Alarm e-postası | `docs/screenshots/alarm-email.png` |
-| CloudFormation yığını | `docs/screenshots/cloudformation.png` |
-| Harcama özeti (Billing) | `docs/screenshots/billing.png` |
-| GitHub Actions | `docs/screenshots/github-actions.png` |
+**Telegram'da komutlar ve botun cevapları**
+
+<img src="docs/screenshots/telegram.png" alt="Telegram'da komutlar ve botun cevapları" width="380">
+
+**Üç Lambda fonksiyonu**
+
+![Üç Lambda fonksiyonu](docs/screenshots/lambda.png)
+
+**DynamoDB tablosundaki kayıtlar**
+
+![DynamoDB tablosundaki kayıtlar](docs/screenshots/dynamodb.png)
+
+**SSM parametreleri; ikisi de SecureString, değerleri görünmüyor**
+
+![SSM parametreleri; ikisi de SecureString, değerleri görünmüyor](docs/screenshots/ssm.png)
+
+**CloudWatch panosu, son iki hafta**
+
+![CloudWatch panosu, son iki hafta](docs/screenshots/dashboard.png)
+
+**/hatatest sonrası gelen alarm e-postası**
+
+![/hatatest sonrası gelen alarm e-postası](docs/screenshots/alarm-email.png)
+
+**CloudFormation yığınındaki kaynakların bir bölümü (toplam 23)**
+
+![CloudFormation yığınındaki kaynakların bir bölümü (toplam 23)](docs/screenshots/cloudformation.png)
+
+**Harcama özeti: $0.00**
+
+![Harcama özeti: $0.00](docs/screenshots/billing.png)
+
+**GitHub Actions çalışmaları**
+
+<img src="docs/screenshots/github-actions.png" alt="GitHub Actions çalışmaları" width="380">
 
 ## 16. Yapay zekâ kullanım beyanı
 
