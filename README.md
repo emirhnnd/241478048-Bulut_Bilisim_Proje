@@ -312,7 +312,7 @@ Görüntüler 22 Aralık 2026'da alındı. Hesap bilgileri görünmesin diye kı
 
 **Telegram'da komutlar ve botun cevapları**
 
-<img src="docs/screenshots/telegram.png" alt="Telegram'da komutlar ve botun cevapları" width="380">
+<img src="docs/screenshots/telegram.png" alt="Telegram'da komutlar ve botun cevapları" width="620">
 
 **Üç Lambda fonksiyonu**
 
