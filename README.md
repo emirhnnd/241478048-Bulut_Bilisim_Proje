@@ -346,7 +346,11 @@ Görüntüler 22 Aralık 2026'da alındı. Hesap bilgileri görünmesin diye kı
 
 <img src="docs/screenshots/github-actions.png" alt="GitHub Actions çalışmaları" width="380">
 
-## 16. Yapay zekâ kullanım beyanı
+## 16. Commit Hakkında Ek Not
+
+Çalışma takvimi: Botun geliştirilmesi, AWS kurulumu, testler ve ölçümler 7-12 Aralık 2026'da yoğun bir çalışmayla yapıldı. Konsol ekran görüntüleri 22 Aralık'ta alındı; video ve rapor 24 Aralık'ta tamamlandı.Commitlerinin çoğunluğu 12 Aralıkta yapıldı.
+
+## 17. Yapay zekâ kullanım beyanı
 
 Bu projede Anthropic'in Claude modelini (Claude Code aracı üzerinden) kullandım. Kullandığım yerler:
 
