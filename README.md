@@ -354,6 +354,6 @@ Bu projede Anthropic'in Claude modelini (Claude Code aracı üzerinden) kulland�
 - **Kararlar:** Servis seçimleri (Lambda, DynamoDB, SSM), bellek boyutu ve hangi özelliklerin ekleneceği Claude'un önerileri ve ölçüm sonuçları üzerinden konuşularak verildi. Hangi ek özelliklerin (ders programı, sabah özeti, alarm) yapılacağını ben seçtim.
 - **Ölçüm:** Ölçüm betiğini Claude yazdı ve çalıştırdı; sonuçlar bu rapordaki tablo ve grafiklerde ham haliyle (`bench/results.csv`) duruyor.
 - **Rapor:** Bu README'nin taslağını Claude yazdı, ben okuyup düzenledim.
-- **Video:** Konuşma metninin taslağını, ekran görüntülerini, sahneleri ve kurguyu Claude hazırladı. Videodaki Telegram konuşmasında komutları botun canlı haline Claude gönderdi. Anlatım benim sesim.
+
 
 AWS hesabını açma, bot token'ını alma, giriş ve onay adımları ile geliştirme sırasındaki Telegram denemeleri benim tarafımdan yapıldı.
